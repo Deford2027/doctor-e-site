@@ -10,6 +10,7 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 PAGES = f"{ROOT}/export/pages"
 ASSETS = f"{ROOT}/export/assets"
 IMGS = f"{ROOT}/media-web"
+THUMBS = f"{ROOT}/media-thumb"
 OUT = f"{ROOT}/docs-preview"
 
 CDN_HOSTS = ["static.tildacdn.com", "thb.tildacdn.com", "optim.tildacdn.com",
@@ -39,14 +40,25 @@ products = catalog["products"]
 by_slug = {p["slug"]: p for p in products}
 
 
+def rel_of(url):
+    parts = url.split("/")
+    if len(parts) < 2:
+        return None
+    return f"{parts[-2]}/{os.path.splitext(parts[-1])[0]}.webp"
+
+
 def img(url, default=""):
     if not url:
         return default
-    parts = url.split("/")
-    if len(parts) < 2:
-        return default
-    rel = f"{parts[-2]}/{os.path.splitext(parts[-1])[0]}.webp"
-    return f"img/{rel}" if os.path.exists(f"{IMGS}/{rel}") else default
+    rel = rel_of(url)
+    return f"img/{rel}" if rel and os.path.exists(f"{IMGS}/{rel}") else default
+
+
+def thumb(url, default=""):
+    rel = rel_of(url) if url else None
+    if rel and os.path.exists(f"{THUMBS}/{rel}"):
+        return f"thumb/{rel}"
+    return img(url, default)
 
 
 def money(v):
@@ -63,14 +75,14 @@ def esc(s):
 # ---------- наша разметка каталога и карточки товара ----------
 
 def card(p):
-    src = img(p["images"][0]) if p["images"] else ""
+    src = thumb(p["images"][0]) if p["images"] else ""
     old = f'<span class="dp-price-old">{money(p["price_old"])}</span>' if p["price_old"] else ""
     sizes = ""
     for o in p["options"]:
         if o.get("title", "").lower().startswith("разм"):
             sizes = " · ".join(o.get("values", [])[:8])
     return f"""<a class="dp-card" href="product-{esc(p['slug'])}.html">
-<span class="dp-card__img"><img src="{esc(src)}" alt="{esc(p['title'])}" loading="lazy"></span>
+<span class="dp-card__img"><img src="{esc(src)}" alt="{esc(p['title'])}" loading="lazy" decoding="async" width="450" height="600"></span>
 <span class="dp-card__title">{esc(p['title'])}</span>
 <span class="dp-card__price">{money(p['price'])} {old}</span>
 <span class="dp-card__sizes">{esc(sizes)}</span>
@@ -159,7 +171,13 @@ font-size:13px;color:#777}
 
 # ---------- обработка HTML ----------
 
+USELESS_JS = ("tilda-catalog", "tilda-cart", "tilda-delivery", "tilda-promocode",
+              "tilda-products", "tilda-buyer-dashboard", "tilda-search")
+
+
 def strip_tilda_runtime(h):
+    for n in USELESS_JS:
+        h = re.sub(r'<script[^>]+src="[^"]*' + n + r'[^"]*"[^>]*>\s*</script>', "", h)
     # статистика и внешние сервисы
     h = re.sub(r'<script[^>]+src="[^"]*(tilda-stat|tilda-fallback|ya-share|'
                r'mc\.yandex\.ru|googletagmanager|tilda-events)[^"]*"[^>]*>\s*</script>', "", h)
@@ -255,6 +273,8 @@ os.makedirs(OUT)
 shutil.copytree(ASSETS, f"{OUT}/assets")
 if os.path.isdir(IMGS):
     shutil.copytree(IMGS, f"{OUT}/img")
+if os.path.isdir(THUMBS):
+    shutil.copytree(THUMBS, f"{OUT}/thumb")
 
 made = 0
 shells = {}
