@@ -11,7 +11,9 @@
 - `docs/01-plan-perenosa.md` – план переноса на код
 - README.md – состав сайта и чек-лист переноса
 
-GitHub: `Deford2027/doctor-e-site` (приватный).
+GitHub: `Deford2027/doctor-e-site` (публичный – по решению владельца 07.12.2026,
+чтобы работал GitHub Pages).
+Предпросмотр выгрузки: https://deford2027.github.io/doctor-e-site/ (ветка `gh-pages`, noindex).
 
 ## Инфраструктура
 
