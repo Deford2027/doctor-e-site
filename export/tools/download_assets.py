@@ -1,6 +1,6 @@
 import urllib.request, os, sys, hashlib, json, concurrent.futures as cf
 
-BASE = "/root/projects/doctor-e/media"
+BASE = "/root/projects/doctor-e/export/assets"
 def local_path(u):
     p = u.split("://",1)[1].split("?")[0]
     return os.path.join(BASE, p)

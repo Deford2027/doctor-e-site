@@ -11,7 +11,10 @@
 | `data/` | Данные каталога и инвентаризация страниц (JSON) |
 | `assets/` | Локальная копия CSS, JS и графики страниц с tildacdn (≈53 МБ) |
 | `tools/` | Скрипты выгрузки и нормализации |
-| `../media/` | Фото товаров, 1200px (≈350 МБ, в git не хранятся) |
+| `../media-originals/` | Оригиналы фото товаров с Тильды, 2786 файлов, 2,9 ГБ (в git не хранятся) |
+| `../media/` | 23 фото, для которых оригинал не скачался – версии 1200px |
+| `../media-web/` | Фото для витрины: webp 1000px, 2809 файлов, 156 МБ (пересобираются скриптом) |
+| `../docs-preview/` | Собранный автономный предпросмотр (публикуется в ветку `gh-pages`) |
 
 ## Данные каталога
 
@@ -32,8 +35,9 @@
 - **Личный кабинет** (`/lk`, `/lk/bonus`, `/lk/order`) – закрыт Tilda Members,
   отдаёт заглушку 1,5 КБ. Логика ЛК описана отдельно (Nodul + NocoDB + api.doctor-e.ru).
 - **Клиентские данные** – пользователи, заказы, бонусы. Они в Tilda Members и NocoDB.
-- **Оригиналы фото** – скачана версия 1200px по ширине. Оригиналы (≈2 ГБ) лежат только
-  на tildacdn, пока жив проект Тильды.
+- **23 оригинала фото** из 2809 – не хватило места на диске сервера,
+  для них есть версии 1200px. Список – в `data/assets-originals-index.json`
+  по статусу `stopped`.
 - **Товарные HTML-страницы** (`/catalog/<раздел>/tproduct/...`) – не выгружались,
   всё их содержимое есть в `data/products.json`.
 
@@ -45,4 +49,21 @@ python3 export/tools/fetch_pages.py        # HTML страниц
 python3 export/tools/normalize_products.py # products.json
 python3 export/tools/page_inventory.py     # инвентаризация страниц
 python3 export/tools/download_assets.py <список-url> <файл-журнала>
+python3 export/tools/download_originals.py   # архив оригиналов фото
+python3 export/tools/make_web_images.py      # webp 1000px для витрины
+python3 export/tools/build_preview.py        # автономный предпросмотр
 ```
+
+## Предпросмотр
+
+`export/tools/build_preview.py` собирает `docs-preview/` – рабочий предпросмотр
+без единого обращения к Тильде:
+
+- CSS, JS, шрифты и графика берутся из `assets/`, ссылки внутри CSS и JS переписаны
+- каталог и 242 страницы товаров генерируются из `data/products.json`,
+  фото – из `media-web/`
+- отключены: скрипты статистики Тильды и Яндекс.Метрики, инициализация магазина
+  Тильды, Tilda Members, а также вызовы боевых `api.doctor-e.ru` и `webhook.nodul.ru`
+- на каждой странице `noindex`, в корне `robots.txt` с запретом
+
+Публикуется в ветку `gh-pages`: https://deford2027.github.io/doctor-e-site/
