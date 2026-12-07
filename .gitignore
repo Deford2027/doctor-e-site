@@ -1,0 +1,10 @@
+# Фото товаров (≈350 МБ) – не хранятся в git, качаются скриптом export/tools/
+media/
+
+# Служебное
+node_modules/
+dist/
+.DS_Store
+*.log
+.env
+.env.*
