@@ -174,6 +174,30 @@
     render();
   }
 
+  // галерея товара: миниатюры и стрелки
+  function showPhoto(gal, i) {
+    var imgs = gal.querySelectorAll('.dp-gal__img');
+    var ths = gal.querySelectorAll('.dp-gal__t');
+    if (!imgs.length) return;
+    i = (i + imgs.length) % imgs.length;
+    imgs.forEach(function (im, k) { im.classList.toggle('is-on', k === i); });
+    ths.forEach(function (t, k) { t.classList.toggle('is-on', k === i); });
+    gal.dataset.i = i;
+  }
+
+  document.addEventListener('click', function (e) {
+    var t = e.target.closest('.dp-gal__t');
+    if (t) { showPhoto(t.closest('.dp-gal'), parseInt(t.dataset.i, 10)); return; }
+    var nav = e.target.closest('[data-gal]');
+    if (nav) {
+      var g = nav.closest('.dp-gal');
+      showPhoto(g, (parseInt(g.dataset.i || 0, 10)) + parseInt(nav.dataset.gal, 10));
+      return;
+    }
+    var head = e.target.closest('.dp-fold__head');
+    if (head) { head.parentElement.classList.toggle('is-open'); }
+  });
+
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', mount);
   } else { mount(); }
