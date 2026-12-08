@@ -122,7 +122,7 @@ def card(p, big=False):
 </div>"""
 
 
-def grid(part, limit=None, show_count=True, extra_class=""):
+def grid(part, limit=None, show_count=True, extra_class="", lead_gap=False):
     sel = [p for p in products if part is None or part in p["parts"]]
     sel.sort(key=lambda p: -(p["sort"] or 0))
     if limit:
@@ -136,10 +136,15 @@ def grid(part, limit=None, show_count=True, extra_class=""):
             if len(uniq) >= limit:
                 break
         sel = uniq
-    cards = "\n".join(card(p, big=(i % 6 == 1)) for i, p in enumerate(sel))
+    big_at = (lambda i: i == 1) if lead_gap else (lambda i: i % 6 == 1)
+    cards = "\n".join(card(p, big=big_at(i)) for i, p in enumerate(sel))
+    if lead_gap:
+        # первая ячейка пустая – там стоит заголовок блока, как на боевом сайте
+        cards = '<div class="dp-cell"></div>' + cards
     head = f'<div class="dp-count">Товаров: {len(sel)}</div>' if show_count else ""
+    gcls = "dp-grid dp-grid_lead" if lead_gap else "dp-grid"
     return (f'<div class="dp-grid-wrap {extra_class}">{head}'
-            f'<div class="dp-grid">{cards}</div></div>')
+            f'<div class="{gcls}">{cards}</div></div>')
 
 
 def inject_store_blocks(h):
@@ -154,7 +159,8 @@ def inject_store_blocks(h):
         if uid is None:
             return m.group(0)
         part = UID_TO_PART.get(uid)
-        markup = grid(part, limit=9, show_count=False, extra_class="dp-grid-wrap_inline")
+        markup = grid(part, limit=8, show_count=False,
+                      extra_class="dp-grid-wrap_inline", lead_gap=True)
         return m.group(1) + markup + m.group(3)
 
     return GRID_RE.sub(repl, h)
@@ -221,10 +227,13 @@ PREVIEW_CSS = """
 .dp-grid-wrap,.dp-product{--dp-title:'Random',Arial,sans-serif;
 --dp-text:'LTSuperior',Arial,sans-serif;--dp-grey:#808080;--dp-accent:#eb3337}
 .dp-grid-wrap{max-width:1360px;margin:0 auto;padding:0 40px 80px;font-family:var(--dp-text)}
-.dp-grid-wrap_inline{padding-top:110px}
+.dp-grid-wrap_inline{padding-top:0}
+@media(max-width:860px){.dp-grid-wrap_inline{padding-top:70px}}
 .dp-count{font-family:var(--dp-text);font-size:12px;color:#bbb;margin:0 0 18px}
 .dp-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:34px 11px;
 grid-auto-flow:row dense;align-items:start}
+.dp-grid_lead{grid-auto-flow:row}
+.dp-cell{display:block}
 .dp-card{position:relative;display:flex;flex-direction:column}
 .dp-card_big{grid-column:span 2;grid-row:span 2}
 .dp-card__media{position:relative;display:block;aspect-ratio:3/4;overflow:hidden;
@@ -332,6 +341,8 @@ font-weight:600}
 @media(max-width:1100px){.dp-grid{gap:28px 10px}
 .dp-grid-wrap,.dp-product{padding-left:24px;padding-right:24px}}
 @media(max-width:860px){.dp-grid{grid-template-columns:repeat(2,1fr)}
+.dp-cell{display:none}
+.dp-grid_lead{grid-auto-flow:row dense}
 .dp-card_big{grid-column:span 2;grid-row:span 1}
 .dp-product__cols{grid-template-columns:1fr;gap:26px}
 .dp-product__info{position:static}}
