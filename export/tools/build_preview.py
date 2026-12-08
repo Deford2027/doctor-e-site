@@ -100,15 +100,13 @@ def card(p, big=False):
     href = f"product-{esc(p['slug'])}.html"
     hover_img = (f'<img class="dp-card__img2" src="{esc(hover)}" alt="" loading="lazy" '
                  f'decoding="async">') if hover else ""
-    if len(sizes) > 1:
-        buy = (f'<a class="dp-btn dp-btn_ghost dp-card__buy" href="{href}">'
-               f'Выбрать размер</a>')
-    else:
-        buy = ('<button class="dp-btn dp-card__buy" type="button" '
-               'data-act="cart">В корзину</button>')
+    buy = ('<button class="dp-btn dp-card__buy" type="button" '
+           'data-act="cart">В корзину</button>'
+           '<div class="dp-pick" hidden></div>')
     return f"""<div class="dp-card{' dp-card_big' if big else ''}" data-uid="{esc(p['uid'])}"
  data-title="{esc(p['title'])}" data-price="{p['price'] or 0}" data-img="{esc(src)}"
- data-url="{href}" data-size="{esc(sizes[0]) if len(sizes) == 1 else ''}">
+ data-url="{href}" data-size="{esc(sizes[0]) if len(sizes) == 1 else ''}"
+ data-sizes="{esc('|'.join(sizes))}">
 <a class="dp-card__media" href="{href}">
 <img src="{esc(src)}" alt="{esc(p['title'])}" loading="lazy" decoding="async">{hover_img}
 </a>
@@ -128,9 +126,17 @@ def grid(part, limit=None, show_count=True, extra_class=""):
     sel = [p for p in products if part is None or part in p["parts"]]
     sel.sort(key=lambda p: -(p["sort"] or 0))
     if limit:
-        sel = sel[:limit]
-    cards = "\n".join(card(p, big=(i % 6 == 1 and not limit))
-                      for i, p in enumerate(sel))
+        seen, uniq = set(), []
+        for pr in sel:
+            key = (pr["title"] or "").strip().lower()
+            if key in seen:
+                continue
+            seen.add(key)
+            uniq.append(pr)
+            if len(uniq) >= limit:
+                break
+        sel = uniq
+    cards = "\n".join(card(p, big=(i % 6 == 1)) for i, p in enumerate(sel))
     head = f'<div class="dp-count">Товаров: {len(sel)}</div>' if show_count else ""
     return (f'<div class="dp-grid-wrap {extra_class}">{head}'
             f'<div class="dp-grid">{cards}</div></div>')
@@ -148,7 +154,7 @@ def inject_store_blocks(h):
         if uid is None:
             return m.group(0)
         part = UID_TO_PART.get(uid)
-        markup = grid(part, limit=4, show_count=False, extra_class="dp-grid-wrap_inline")
+        markup = grid(part, limit=9, show_count=False, extra_class="dp-grid-wrap_inline")
         return m.group(1) + markup + m.group(3)
 
     return GRID_RE.sub(repl, h)
@@ -248,11 +254,14 @@ transition:background .2s,color .2s,border-color .2s}
 .dp-btn_ghost:hover{background:#25282b;color:#fff;border-color:#25282b}
 .dp-btn_lg{padding:15px 26px;font-size:12px}
 .dp-btn[disabled]{opacity:.35;cursor:default}
-.dp-card__buy{margin-top:12px;align-self:flex-start;opacity:0;transform:translateY(4px);
-transition:opacity .2s,transform .2s}
-.dp-card:hover .dp-card__buy,.dp-card__buy:focus-visible{opacity:1;transform:none}
-.dp-card.is-incart .dp-card__buy{opacity:1}
-@media(hover:none){.dp-card__buy{opacity:1;transform:none}}
+.dp-card__buy{margin-top:14px;align-self:flex-start}
+.dp-pick{margin-top:10px}
+.dp-pick[hidden]{display:none}
+.dp-pick__t{font-family:var(--dp-title);font-size:10px;font-weight:800;letter-spacing:.08em;
+text-transform:uppercase;color:var(--dp-grey);margin-bottom:6px}
+.dp-pick button{border:1px solid #e3e3e3;background:#fff;border-radius:7px;padding:6px 10px;
+margin:0 6px 6px 0;font-family:var(--dp-text);font-size:12px;cursor:pointer;color:#25282b}
+.dp-pick button:hover{border-color:#25282b}
 
 /* Избранное */
 .dp-fav{position:absolute;top:12px;right:12px;width:36px;height:36px;display:flex;
@@ -387,6 +396,22 @@ PREVIEW_JS = r"""
       if (hint) hint.textContent = '';
       return;
     }
+    var pickBtn = e.target.closest('[data-pick]');
+    if (pickBtn) {
+      e.preventDefault();
+      var host = pickBtn.closest('.dp-card');
+      host.dataset.size = pickBtn.dataset.pick;
+      host.querySelector('.dp-pick').hidden = true;
+      var d0 = dataOf(pickBtn);
+      addCart(d0);
+      var b0 = host.querySelector('.dp-card__buy');
+      if (b0) {
+        b0.textContent = 'В корзине · ' + pickBtn.dataset.pick;
+        setTimeout(function () { b0.textContent = 'В корзину'; }, 1800);
+      }
+      host.dataset.size = '';
+      return;
+    }
     var btn = e.target.closest('[data-act]');
     if (!btn) {
       if (!e.target.closest('.dp-panel, .dp-bar')) hidePanels();
@@ -399,6 +424,18 @@ PREVIEW_JS = r"""
     if (d.host.dataset.needsize === '1' && !d.size) {
       var h = document.querySelector('.dp-hint');
       if (h) h.textContent = 'Выберите размер';
+      return;
+    }
+    var sizes = (d.host.dataset.sizes || '').split('|').filter(Boolean);
+    if (!d.size && sizes.length > 1 && d.host.classList.contains('dp-card')) {
+      var pick = d.host.querySelector('.dp-pick');
+      if (pick) {
+        pick.innerHTML = '<div class="dp-pick__t">Размер</div>' +
+          sizes.map(function (v) {
+            return '<button type="button" data-pick="' + v + '">' + v + '</button>';
+          }).join('');
+        pick.hidden = false;
+      }
       return;
     }
     addCart(d);
