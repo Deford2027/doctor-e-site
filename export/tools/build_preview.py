@@ -259,7 +259,9 @@ PREVIEW_CSS = """
 /* Шрифты проекта: Random Grotesque для названий, LTSuperior для цен */
 .dp-grid-wrap,.dp-product{--dp-title:'Random',Arial,sans-serif;
 --dp-text:'LTSuperior',Arial,sans-serif;--dp-grey:#808080;--dp-accent:#eb3337}
-.dp-grid-wrap{max-width:1440px;margin:0 auto;padding:0 28px 80px;font-family:var(--dp-text)}
+/* витрина выровнена по левому краю контента страницы */
+.js-store-grid-cont{padding-left:0 !important;padding-right:0 !important}
+.dp-grid-wrap{max-width:none;margin:0;padding:0 19px 80px;font-family:var(--dp-text)}
 .dp-grid-wrap_inline{padding-top:0}
 @media(max-width:860px){.dp-grid-wrap_inline{padding-top:70px}}
 .dp-count{font-family:var(--dp-text);font-size:12px;color:#bbb;margin:0 0 18px}
