@@ -99,6 +99,21 @@ BLOCK_LAYOUTS = {
                      (1, 2, 1, "start"), (2, 2, 1, "start"), (3, 2, 1, "start")],
 }
 
+# Повторяющийся шаблон каталожных страниц: 6 товаров на два ряда сетки.
+# ряд 1: товар – крупный на две колонки – товар по низу
+# ряд 2: товар – пропуск – товар – товар
+CATALOG_PATTERN = [(1, 0, 1, "start"), (2, 0, 2, "start"), (4, 0, 1, "end"),
+                   (1, 1, 1, "start"), (3, 1, 1, "start"), (4, 1, 1, "start")]
+
+
+def catalog_layout(n):
+    """Явные ячейки для n товаров по шаблону каталога."""
+    out = []
+    for i in range(n):
+        col, row_off, span, align = CATALOG_PATTERN[i % 6]
+        out.append((col, (i // 6) * 2 + 1 + row_off, span, align))
+    return out
+
 
 def card(p, big=False, place=None):
     """Карточка товара в сетке каталога."""
@@ -136,7 +151,7 @@ def card(p, big=False, place=None):
 
 
 def grid(part, limit=None, show_count=True, extra_class="", lead_gap=False,
-         layout=None):
+         layout=None, pattern=False):
     sel = [p for p in products if part is None or part in p["parts"]]
     sel.sort(key=lambda p: -(p["sort"] or 0))
     if limit:
@@ -150,6 +165,8 @@ def grid(part, limit=None, show_count=True, extra_class="", lead_gap=False,
             if len(uniq) >= limit:
                 break
         sel = uniq
+    if pattern and not layout:
+        layout = catalog_layout(len(sel))
     if layout:
         sel = sel[:len(layout)]
         cards = "\n".join(card(p, big=(layout[i][2] > 1), place=layout[i])
@@ -242,7 +259,7 @@ PREVIEW_CSS = """
 /* Шрифты проекта: Random Grotesque для названий, LTSuperior для цен */
 .dp-grid-wrap,.dp-product{--dp-title:'Random',Arial,sans-serif;
 --dp-text:'LTSuperior',Arial,sans-serif;--dp-grey:#808080;--dp-accent:#eb3337}
-.dp-grid-wrap{max-width:1360px;margin:0 auto;padding:0 40px 80px;font-family:var(--dp-text)}
+.dp-grid-wrap{max-width:1440px;margin:0 auto;padding:0 28px 80px;font-family:var(--dp-text)}
 .dp-grid-wrap_inline{padding-top:0}
 @media(max-width:860px){.dp-grid-wrap_inline{padding-top:70px}}
 .dp-count{font-family:var(--dp-text);font-size:12px;color:#bbb;margin:0 0 18px}
@@ -354,6 +371,7 @@ font-weight:600}
 @media(max-width:1100px){.dp-grid{gap:28px 10px}
 .dp-grid-wrap,.dp-product{padding-left:24px;padding-right:24px}}
 @media(max-width:860px){.dp-grid{grid-template-columns:repeat(2,1fr)}
+.dp-grid_fixed{grid-auto-flow:row dense}
 .dp-grid_fixed .dp-card{grid-column:auto/span 1 !important;grid-row:auto !important}
 .dp-grid_fixed .dp-card_big{grid-column:auto/span 2 !important}
 .dp-card_big{grid-column:span 2;grid-row:span 1}
@@ -664,7 +682,7 @@ for site, name in paths.items():
     h = prepare(h)
     if name in CATALOG_PARTS:
         shells[name] = h
-        h = inject(h, grid(CATALOG_PARTS[name]))
+        h = inject(h, grid(CATALOG_PARTS[name], pattern=True))
     else:
         h = inject_store_blocks(h)
     open(f"{OUT}/{name}", "w", encoding="utf-8").write(h)
