@@ -47,12 +47,23 @@ python3 export/tools/fetch_products.py     # каталог из API Тильд�
 python3 export/tools/fetch_pages.py        # HTML страниц
 python3 export/tools/normalize_products.py # products.json
 python3 export/tools/page_inventory.py     # инвентаризация страниц
+python3 export/tools/collect_assets.py       # список ресурсов страниц
 python3 export/tools/download_assets.py <список-url> <файл-журнала>
 python3 export/tools/download_originals.py   # архив оригиналов фото
 python3 export/tools/make_web_images.py      # webp 1000px для витрины
 python3 export/tools/make_card_thumbs.py     # webp 450px для карточек
 python3 export/tools/build_preview.py        # автономный предпросмотр
 ```
+
+## Подводные камни выгрузки
+
+- Тильда отдаёт css и js сжатыми даже без `Accept-Encoding`. Сохранять ответ
+  как есть нельзя – получится gzip вместо кода. `download_assets.py` распаковывает.
+- Адреса картинок внутри настроек блоков экранированы (`&quot;`, `\/`).
+  Их собирает `collect_assets.py`, простой поиск по `src=` их не видит.
+- Пути к ресурсам в предпросмотре абсолютные от корня (`BASE`): скрипты Тильды
+  подставляют адреса в правила css, где относительный путь считается
+  от файла стилей, а не от страницы.
 
 ## Предпросмотр
 
