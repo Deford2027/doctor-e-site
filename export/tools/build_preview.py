@@ -19,6 +19,11 @@ CDN_HOSTS = ["static.tildacdn.com", "thb.tildacdn.com", "optim.tildacdn.com",
              "fonts.tildacdn.com", "ws.tildacdn.com"]
 NOINDEX = '<meta name="robots" content="noindex, nofollow">'
 
+# Корень, по которому отдаётся предпросмотр. Пути к ресурсам делаем абсолютными
+# от него: скрипты Тильды подставляют адреса в правила CSS, а относительный путь
+# там считается от файла стилей, а не от страницы, и ломается.
+BASE = "/doctor-e-site/"
+
 # страница сайта -> файл предпросмотра
 paths = {}
 for f in sorted(glob.glob(f"{PAGES}/*.html")):
@@ -32,6 +37,13 @@ CATALOG_PARTS = {  # файл страницы -> раздел каталога 
     "catalog__parks.html": "parks", "catalog__raincoats.html": "raincoats",
     "catalog__trench_coats.html": "trench_coats", "catalog__mens.html": "mens",
     "catalog__prints.html": "prints", "catalog__sale.html": "sale",
+}
+
+UID_TO_PART = {  # витрины Тильды на страницах -> раздел каталога
+    "602037723232": None, "290311793162": "hits", "952287765532": "down_jackets",
+    "643778132072": "coat", "984472723442": "parks", "322561492702": "raincoats",
+    "495748497962": "trench_coats", "792557307662": "mens", "889032484432": "prints",
+    "923640687813": "sale",
 }
 
 catalog = json.load(open(f"{ROOT}/export/data/products.json", encoding="utf-8"))
@@ -51,13 +63,13 @@ def img(url, default=""):
     if not url:
         return default
     rel = rel_of(url)
-    return f"img/{rel}" if rel and os.path.exists(f"{IMGS}/{rel}") else default
+    return f"{BASE}img/{rel}" if rel and os.path.exists(f"{IMGS}/{rel}") else default
 
 
 def thumb(url, default=""):
     rel = rel_of(url) if url else None
     if rel and os.path.exists(f"{THUMBS}/{rel}"):
-        return f"thumb/{rel}"
+        return f"{BASE}thumb/{rel}"
     return img(url, default)
 
 
@@ -89,12 +101,33 @@ def card(p):
 </a>"""
 
 
-def grid(part):
+def grid(part, limit=None, show_count=True, extra_class=""):
     sel = [p for p in products if part is None or part in p["parts"]]
     sel.sort(key=lambda p: -(p["sort"] or 0))
+    if limit:
+        sel = sel[:limit]
     cards = "\n".join(card(p) for p in sel)
-    return (f'<div class="dp-grid-wrap"><div class="dp-count">Товаров: {len(sel)}</div>'
+    head = f'<div class="dp-count">Товаров: {len(sel)}</div>' if show_count else ""
+    return (f'<div class="dp-grid-wrap {extra_class}">{head}'
             f'<div class="dp-grid">{cards}</div></div>')
+
+
+def inject_store_blocks(h):
+    """Заполняет все витрины Тильды на странице товарами из выгрузки."""
+    uids = re.findall(r"storepart:'(\d+)'", h)
+    if not uids:
+        return h
+    it = iter(uids)
+
+    def repl(m):
+        uid = next(it, None)
+        if uid is None:
+            return m.group(0)
+        part = UID_TO_PART.get(uid)
+        markup = grid(part, limit=4, show_count=False, extra_class="dp-grid-wrap_inline")
+        return m.group(1) + markup + m.group(3)
+
+    return GRID_RE.sub(repl, h)
 
 
 def product_page(p):
@@ -134,6 +167,8 @@ def product_page(p):
 
 PREVIEW_CSS = """
 .dp-grid-wrap{max-width:1200px;margin:0 auto;padding:0 20px 60px;font-family:inherit}
+.dp-grid-wrap_inline{padding-top:110px}
+@media(max-width:640px){.dp-grid-wrap_inline{padding-top:70px}}
 .dp-count{font-size:14px;color:#888;margin:0 0 18px}
 .dp-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:28px 18px}
 .dp-card{display:block;text-decoration:none;color:#222}
@@ -150,6 +185,7 @@ transition:transform .4s ease}
 .dp-product__cols{display:grid;grid-template-columns:1.2fr 1fr;gap:40px}
 .dp-product__gallery{display:grid;gap:10px}
 .dp-product__gallery img{width:100%;display:block;background:#f3f3f3}
+.dp-product__info{position:sticky;top:24px;align-self:start}
 .dp-product__title{font-size:26px;font-weight:600;margin:0 0 12px}
 .dp-product__price{font-size:22px;font-weight:600;margin-bottom:8px}
 .dp-product__sku{font-size:13px;color:#999;margin-bottom:20px}
@@ -195,7 +231,7 @@ def strip_tilda_runtime(h):
 
 
 def localize(h, depth=0):
-    pre = "" if depth == 0 else ""
+    pre = BASE
     for host in CDN_HOSTS:
         h = h.replace(f"https://{host}/", f"{pre}assets/{host}/")
         h = h.replace(f"http://{host}/", f"{pre}assets/{host}/")
@@ -249,7 +285,7 @@ def prepare(h):
     h = localize(h)
     h = relink(h)
     h = re.sub(r"(<head[^>]*>)", r"\1" + NOINDEX +
-               '<link rel="stylesheet" href="preview.css">', h, count=1)
+               f'<link rel="stylesheet" href="{BASE}preview.css">', h, count=1)
     return h
 
 
@@ -284,6 +320,8 @@ for site, name in paths.items():
     if name in CATALOG_PARTS:
         shells[name] = h
         h = inject(h, grid(CATALOG_PARTS[name]))
+    else:
+        h = inject_store_blocks(h)
     open(f"{OUT}/{name}", "w", encoding="utf-8").write(h)
     made += 1
 
@@ -305,11 +343,10 @@ for p in products:
 css_fixed = 0
 for f in glob.glob(f"{OUT}/assets/**/*.css", recursive=True):
     css = open(f, encoding="utf-8", errors="replace").read()
-    up = os.path.relpath(f"{OUT}/assets", os.path.dirname(f)).replace(os.sep, "/")
     new = css
     for host in CDN_HOSTS:
         for pre in (f"https://{host}/", f"http://{host}/", f"//{host}/"):
-            new = new.replace(pre, f"{up}/{host}/")
+            new = new.replace(pre, f"{BASE}assets/{host}/")
     if new != css:
         open(f, "w", encoding="utf-8").write(new)
         css_fixed += 1
@@ -321,12 +358,11 @@ DEAD_HOSTS = ["forms.tildacdn.com", "members2.tildacdn.com", "members.tildacdn.c
               "tilda.cc", "api.tildacdn.info"]
 for f in glob.glob(f"{OUT}/assets/**/*.js", recursive=True):
     js = open(f, encoding="utf-8", errors="replace").read()
-    up = os.path.relpath(f"{OUT}/assets", os.path.dirname(f)).replace(os.sep, "/")
     new = js
     for host in CDN_HOSTS:
         for pre in (f"https://{host}/", f"http://{host}/", f"//{host}/"):
-            new = new.replace(pre, f"{up}/{host}/")
-        new = new.replace(f"https://{host}", f"{up}/{host}")
+            new = new.replace(pre, f"{BASE}assets/{host}/")
+        new = new.replace(f"https://{host}", f"{BASE}assets/{host}")
     for host in DEAD_HOSTS:
         new = new.replace(f"https://{host}", "/__preview-disabled__")
         new = new.replace(f"//{host}", "/__preview-disabled__")

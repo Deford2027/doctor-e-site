@@ -14,6 +14,10 @@ def dl(u):
         req = urllib.request.Request(u, headers={"User-Agent":"Mozilla/5.0","Referer":"https://doctor-e.ru/"})
         with urllib.request.urlopen(req, timeout=90) as r:
             data = r.read()
+            # Тильда отдаёт css и js сжатыми даже без Accept-Encoding
+            if r.headers.get("Content-Encoding") == "gzip" or data[:2] == b"\x1f\x8b":
+                import gzip as _gz
+                data = _gz.decompress(data)
         open(fn,"wb").write(data)
         return (u, "ok", len(data))
     except Exception as e:
