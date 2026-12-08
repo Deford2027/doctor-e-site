@@ -346,10 +346,12 @@ background:rgba(255,255,255,.88);backdrop-filter:blur(2px)}
 .dp-fav.is-on svg{fill:var(--dp-accent);stroke:var(--dp-accent)}
 
 /* Страница товара – по образцу боевой карточки */
-.dp-product{box-sizing:border-box;max-width:980px;margin:0 auto;padding:0 0 100px;color:#25282b;
+.dp-product{box-sizing:border-box;max-width:none;margin:0;padding:0 19px 100px;color:#25282b;
 font-family:var(--dp-text)}
-.dp-product__cols{display:grid;grid-template-columns:minmax(0,475px) minmax(0,1fr);
-gap:50px;align-items:start}
+.dp-product__cols{display:grid;grid-template-columns:repeat(4,1fr);gap:11px;
+align-items:start}
+.dp-product__gallery{grid-column:1/span 2}
+.dp-product__info{grid-column:3/span 2;padding-left:30px}
 
 /* галерея */
 .dp-gal__main{position:relative;aspect-ratio:3/4;background:#f3f3f3;overflow:hidden}
@@ -373,8 +375,8 @@ aspect-ratio:3/4;overflow:hidden}
 
 /* правая колонка */
 .dp-product__info{position:sticky;top:24px}
-.dp-product__title{font-family:var(--dp-title);font-size:60px;font-weight:900;
-line-height:1;letter-spacing:-.01em;text-transform:uppercase;margin:0 0 14px;
+.dp-product__title{font-family:var(--dp-title);font-size:34px;font-weight:900;
+line-height:1.08;letter-spacing:-.01em;text-transform:uppercase;margin:0 0 14px;
 color:#25282b}
 .dp-product__sku{font-size:13px;color:var(--dp-grey);margin-bottom:22px}
 .dp-product__price{font-size:19px;margin-bottom:26px}
@@ -462,13 +464,14 @@ font-weight:600}
 .dp-grid_fixed .dp-card_big{grid-column:auto/span 2 !important}
 .dp-card_big{grid-column:span 2;grid-row:span 1}
 .dp-product__cols{grid-template-columns:1fr;gap:26px}
+.dp-product__gallery,.dp-product__info{grid-column:1/-1;padding-left:0}
 .dp-product__info{position:static}
 .dp-gal__thumbs{grid-template-columns:repeat(6,1fr)}
 .dp-gal__nav{opacity:1}}
 @media(max-width:640px){.dp-grid{gap:22px 8px}
 .dp-grid-wrap_inline{padding-top:70px}
 .dp-grid-wrap,.dp-product{padding-left:15px;padding-right:15px}
-.dp-product__title{font-size:32px}}
+.dp-product__title{font-size:26px}}
 """
 
 
@@ -800,6 +803,31 @@ for site, name in paths.items():
     open(f"{OUT}/{name}", "w", encoding="utf-8").write(h)
     made += 1
 
+def only_breadcrumbs(h):
+    """На странице товара оставляем крошки, но убираем заголовок раздела и фильтры."""
+    recs = [(m.group(1), m.start()) for m in re.finditer(r'<div[^>]*id="(rec\d+)"', h)]
+    if not recs:
+        return h
+    starts = {rid: pos for rid, pos in recs}
+    order = [rid for rid, _ in recs]
+
+    def rec_with(text):
+        for i, (rid, pos) in enumerate(recs):
+            end = recs[i + 1][1] if i + 1 < len(recs) else len(h)
+            if text in h[pos:end]:
+                return rid
+        return None
+
+    crumbs = rec_with(">Главная<") or rec_with("Главная")
+    grid_rec = rec_with("js-store-grid-cont")
+    if not crumbs or not grid_rec:
+        return h
+    i, j = order.index(crumbs), order.index(grid_rec)
+    if j <= i + 1:
+        return h
+    return h[:starts[order[i + 1]]] + h[starts[grid_rec]:]
+
+
 # страницы товаров – в оболочке страницы своего раздела
 for p in products:
     shell_name = "catalog.html"
@@ -808,7 +836,8 @@ for p in products:
         if cand and part != "hits":
             shell_name = cand
             break
-    h = inject(shells.get(shell_name, shells["catalog.html"]), product_page(p))
+    shell = only_breadcrumbs(shells.get(shell_name, shells["catalog.html"]))
+    h = inject(shell, product_page(p))
     h = re.sub(r"<title>.*?</title>", f"<title>{esc(p['title'])} – Doctor E</title>", h,
                count=1, flags=re.S)
     open(f"{OUT}/product-{p['slug']}.html", "w", encoding="utf-8").write(h)
