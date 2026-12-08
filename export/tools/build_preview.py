@@ -200,9 +200,25 @@ def inject_store_blocks(h):
 
 
 def product_page(p):
-    gal = "".join(
-        f'<img src="{esc(img(u))}" alt="{esc(p["title"])}" loading="lazy" decoding="async">'
-        for u in p["images"] if img(u))
+    imgs = [u for u in p["images"] if img(u)]
+    main_src = img(imgs[0]) if imgs else ""
+    slides = "".join(
+        f'<img class="dp-gal__img{" is-on" if i == 0 else ""}" src="{esc(img(u))}"'
+        f' alt="{esc(p["title"])}" {"" if i == 0 else "loading=\"lazy\""} decoding="async">'
+        for i, u in enumerate(imgs))
+    thumbs = "".join(
+        f'<button class="dp-gal__t{" is-on" if i == 0 else ""}" type="button" data-i="{i}"'
+        f' aria-label="Фото {i + 1}"><img src="{esc(thumb(u))}" alt="" loading="lazy"'
+        f' decoding="async"></button>'
+        for i, u in enumerate(imgs))
+    nav = ('<button class="dp-gal__nav dp-gal__nav_prev" type="button" data-gal="-1"'
+           ' aria-label="Предыдущее фото"></button>'
+           '<button class="dp-gal__nav dp-gal__nav_next" type="button" data-gal="1"'
+           ' aria-label="Следующее фото"></button>') if len(imgs) > 1 else ""
+    gal = (f'<div class="dp-gal" data-n="{len(imgs)}">'
+           f'<div class="dp-gal__main">{slides}{nav}</div>'
+           f'<div class="dp-gal__thumbs">{thumbs}</div></div>') if imgs else ""
+
     sizes = []
     opts = ""
     for o in p["options"]:
@@ -217,39 +233,56 @@ def product_page(p):
             buttons = "".join(f'<span class="dp-opt dp-opt_static">{esc(v)}</span>'
                               for v in vals)
         opts += (f'<div class="dp-opts" data-opt="{esc(title)}">'
-                 f'<div class="dp-opts__title">{esc(title)}</div>{buttons}</div>')
+                 f'<div class="dp-opts__title">{esc(title)}</div>'
+                 f'<div class="dp-opts__row">{buttons}</div></div>')
+
     chars = ""
     for c in p.get("characteristics") or []:
         if isinstance(c, dict):
-            chars += (f'<div class="dp-char"><span>{esc(str(c.get("title") or c.get("name")))}</span>'
-                      f'<span>{esc(str(c.get("value")))}</span></div>')
+            name = c.get("title") or c.get("name") or ""
+            val = c.get("value") or ""
+            if str(name).strip() or str(val).strip():
+                chars += (f'<div class="dp-char"><span>{esc(str(name))}</span>'
+                          f'<span>{esc(str(val))}</span></div>')
+    text = esc(p["text"] or p.get("descr") or "").replace(chr(10), "<br>")
+
+    folds = ""
+    if text:
+        folds += ('<div class="dp-fold is-open"><button class="dp-fold__head" type="button">'
+                  '<span>Описание</span><i class="dp-fold__sign"></i></button>'
+                  f'<div class="dp-fold__body">{text}</div></div>')
+    if chars:
+        folds += ('<div class="dp-fold"><button class="dp-fold__head" type="button">'
+                  '<span>Характеристики</span><i class="dp-fold__sign"></i></button>'
+                  f'<div class="dp-fold__body">{chars}</div></div>')
+
     old = f'<span class="dp-price-old">{money(p["price_old"])}</span>' if p["price_old"] else ""
     back = "catalog.html"
     for part in p["parts"]:
         if part != "hits":
             back = next((f for f, v in CATALOG_PARTS.items() if v == part), "catalog.html")
             break
-    first_img = img(p["images"][0]) if p["images"] else ""
     need_size = "1" if len(sizes) > 1 else ""
     return f"""<div class="dp-product" data-uid="{esc(p['uid'])}"
- data-title="{esc(p['title'])}" data-price="{p['price'] or 0}" data-img="{esc(first_img)}"
+ data-title="{esc(p['title'])}" data-price="{p['price'] or 0}" data-img="{esc(main_src)}"
  data-url="product-{esc(p['slug'])}.html" data-needsize="{need_size}"
  data-size="{esc(sizes[0]) if len(sizes) == 1 else ''}">
-<a class="dp-back" href="{back}">← в каталог</a>
 <div class="dp-product__cols">
 <div class="dp-product__gallery">{gal}</div>
 <div class="dp-product__info">
 <h1 class="dp-product__title">{esc(p['title'])}</h1>
-<div class="dp-product__price">{money(p['price'])} {old}</div>
 <div class="dp-product__sku">Артикул: {esc(p['sku'])}</div>
+<div class="dp-product__price">{money(p['price'])} {old}</div>
 {opts}
 <div class="dp-actions">
-<button class="dp-btn dp-btn_lg" type="button" data-act="cart">В корзину</button>
-<button class="dp-btn dp-btn_ghost dp-btn_lg" type="button" data-act="fav">В избранное</button>
+<button class="dp-order" type="button" data-act="cart">В корзину</button>
+<button class="dp-like" type="button" data-act="fav">
+<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M12 20.5 4.2 13a4.8 4.8 0 0 1 6.8-6.8l1 1 1-1A4.8 4.8 0 0 1 19.8 13z"/></svg>
+<span>В избранное</span></button>
 </div>
 <div class="dp-hint"></div>
-<div class="dp-product__text">{esc(p['text']).replace(chr(10), '<br>')}</div>
-{chars}
+{folds}
+<a class="dp-back" href="{back}">← в каталог</a>
 <div class="dp-note">Предпросмотр переноса. Корзина работает только в этом браузере,
 оплата и оформление заказа появятся в новой версии сайта.</div>
 </div></div></div>"""
@@ -312,35 +345,86 @@ background:rgba(255,255,255,.88);backdrop-filter:blur(2px)}
 .dp-fav:hover svg{stroke:var(--dp-accent)}
 .dp-fav.is-on svg{fill:var(--dp-accent);stroke:var(--dp-accent)}
 
-/* Страница товара */
-.dp-product{max-width:1360px;margin:0 auto;padding:20px 40px 100px;color:#25282b;
+/* Страница товара – по образцу боевой карточки */
+.dp-product{box-sizing:border-box;max-width:980px;margin:0 auto;padding:0 0 100px;color:#25282b;
 font-family:var(--dp-text)}
-.dp-back{display:inline-block;margin-bottom:24px;color:#bbb;text-decoration:none;
-font-family:var(--dp-title);font-size:11px;font-weight:800;letter-spacing:.08em;
-text-transform:uppercase}
-.dp-product__cols{display:grid;grid-template-columns:1.25fr 1fr;gap:48px;align-items:start}
-.dp-product__gallery{display:grid;gap:11px}
-.dp-product__gallery img{width:100%;display:block;background:#f3f3f3}
+.dp-product__cols{display:grid;grid-template-columns:minmax(0,475px) minmax(0,1fr);
+gap:50px;align-items:start}
+
+/* галерея */
+.dp-gal__main{position:relative;aspect-ratio:3/4;background:#f3f3f3;overflow:hidden}
+.dp-gal__img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;
+display:block;opacity:0;transition:opacity .25s ease}
+.dp-gal__img.is-on{opacity:1}
+.dp-gal__nav{position:absolute;top:50%;transform:translateY(-50%);width:38px;height:38px;
+border:0;border-radius:50%;background:rgba(255,255,255,.9);cursor:pointer;opacity:0;
+transition:opacity .2s ease}
+.dp-gal__main:hover .dp-gal__nav{opacity:1}
+.dp-gal__nav:before{content:"";position:absolute;top:13px;left:14px;width:9px;height:9px;
+border-top:1.6px solid #25282b;border-right:1.6px solid #25282b;transform:rotate(45deg)}
+.dp-gal__nav_prev{left:14px}
+.dp-gal__nav_prev:before{left:17px;transform:rotate(-135deg)}
+.dp-gal__nav_next{right:14px}
+.dp-gal__thumbs{display:grid;grid-template-columns:repeat(8,1fr);gap:6px;margin-top:8px}
+.dp-gal__t{padding:0;border:1px solid transparent;background:none;cursor:pointer;
+aspect-ratio:3/4;overflow:hidden}
+.dp-gal__t img{width:100%;height:100%;object-fit:cover;display:block;background:#f3f3f3}
+.dp-gal__t.is-on{border-color:#25282b}
+
+/* правая колонка */
 .dp-product__info{position:sticky;top:24px}
-.dp-product__title{font-family:var(--dp-title);font-size:20px;font-weight:800;
-letter-spacing:.04em;text-transform:uppercase;margin:0 0 14px;color:#25282b}
-.dp-product__price{font-size:18px;margin-bottom:6px}
-.dp-product__sku{font-size:12px;color:#c4c4c4;margin-bottom:26px}
-.dp-opts{margin-bottom:22px}
-.dp-opts__title{font-family:var(--dp-title);font-size:11px;font-weight:800;
-letter-spacing:.08em;text-transform:uppercase;color:var(--dp-grey);margin-bottom:10px}
-.dp-opt{display:inline-block;border:1px solid #e3e3e3;background:#fff;border-radius:8px;
-padding:9px 14px;margin:0 8px 8px 0;font-family:var(--dp-text);font-size:13px;
-color:#25282b;cursor:pointer}
+.dp-product__title{font-family:var(--dp-title);font-size:60px;font-weight:900;
+line-height:1;letter-spacing:-.01em;text-transform:uppercase;margin:0 0 14px;
+color:#25282b}
+.dp-product__sku{font-size:13px;color:var(--dp-grey);margin-bottom:22px}
+.dp-product__price{font-size:19px;margin-bottom:26px}
+.dp-opts{margin-bottom:26px}
+.dp-opts__title{font-family:var(--dp-text);font-size:13px;color:var(--dp-grey);
+margin-bottom:10px}
+.dp-opts__row{display:flex;flex-wrap:wrap;gap:8px}
+.dp-opt{display:inline-flex;align-items:center;justify-content:center;min-width:36px;
+height:34px;border:1px solid #d9d9d9;background:#fff;padding:0 10px;
+font-family:var(--dp-text);font-size:13px;color:#25282b;cursor:pointer}
 .dp-opt:hover{border-color:#25282b}
-.dp-opt.is-on{border-color:#25282b;background:#25282b;color:#fff}
+.dp-opt.is-on{border-color:#25282b;color:#25282b;font-weight:600}
 .dp-opt_static{cursor:default}
-.dp-actions{display:flex;gap:10px;flex-wrap:wrap;margin:26px 0 10px}
+.dp-actions{display:flex;align-items:center;gap:22px;flex-wrap:wrap;margin:4px 0 10px}
+.dp-order{font-family:var(--dp-title);font-size:13px;font-weight:800;letter-spacing:.06em;
+text-transform:uppercase;color:var(--dp-accent);background:#fff;
+border:1px solid var(--dp-accent);padding:15px 34px;cursor:pointer;
+transition:background .2s ease,color .2s ease}
+.dp-order:hover{background:var(--dp-accent);color:#fff}
+.dp-like{display:inline-flex;align-items:center;gap:8px;border:0;background:none;
+padding:0;cursor:pointer;font-family:var(--dp-text);font-size:13px;color:var(--dp-grey)}
+.dp-like svg{fill:none;stroke:currentColor;stroke-width:1.6}
+.dp-like:hover,.dp-like.is-on{color:var(--dp-accent)}
+.dp-like.is-on svg{fill:var(--dp-accent);stroke:var(--dp-accent)}
 .dp-hint{min-height:18px;font-size:12px;color:var(--dp-accent)}
-.dp-product__text{font-size:14px;line-height:1.7;margin:22px 0}
+
+/* раскрывающиеся блоки */
+.dp-fold{border-top:1px solid #e6e6e6}
+.dp-fold:last-of-type{border-bottom:1px solid #e6e6e6}
+.dp-fold__head{display:flex;align-items:center;justify-content:space-between;width:100%;
+padding:20px 0;border:0;background:none;cursor:pointer;font-family:var(--dp-text);
+font-size:15px;color:#25282b;text-align:left}
+.dp-fold__sign{position:relative;width:14px;height:14px;flex:none}
+.dp-fold__sign:before,.dp-fold__sign:after{content:"";position:absolute;background:#9a9a9a;
+transition:transform .2s ease}
+.dp-fold__sign:before{top:6px;left:0;width:14px;height:1.4px}
+.dp-fold__sign:after{left:6px;top:0;width:1.4px;height:14px}
+.dp-fold.is-open .dp-fold__sign:before{transform:rotate(45deg)}
+.dp-fold.is-open .dp-fold__sign:after{transform:rotate(45deg)}
+.dp-fold__body{display:none;padding:0 0 22px;font-size:14px;line-height:1.7;
+color:#4a4a4a}
+.dp-fold.is-open .dp-fold__body{display:block}
 .dp-char{display:flex;justify-content:space-between;gap:20px;border-bottom:1px solid #f0f0f0;
 padding:9px 0;font-size:13px}
-.dp-note{margin-top:28px;padding:14px 16px;background:#f7f7f7;border-radius:10px;
+.dp-char:last-child{border-bottom:0}
+.dp-back{display:inline-block;margin-top:28px;color:#bbb;text-decoration:none;
+font-family:var(--dp-title);font-size:11px;font-weight:800;letter-spacing:.08em;
+text-transform:uppercase}
+.dp-back:hover{color:#25282b}
+.dp-note{margin-top:20px;padding:14px 16px;background:#f7f7f7;
 font-size:12px;color:#9a9a9a;line-height:1.6}
 
 /* Панель корзины и избранного */
@@ -378,11 +462,13 @@ font-weight:600}
 .dp-grid_fixed .dp-card_big{grid-column:auto/span 2 !important}
 .dp-card_big{grid-column:span 2;grid-row:span 1}
 .dp-product__cols{grid-template-columns:1fr;gap:26px}
-.dp-product__info{position:static}}
+.dp-product__info{position:static}
+.dp-gal__thumbs{grid-template-columns:repeat(6,1fr)}
+.dp-gal__nav{opacity:1}}
 @media(max-width:640px){.dp-grid{gap:22px 8px}
 .dp-grid-wrap_inline{padding-top:70px}
 .dp-grid-wrap,.dp-product{padding-left:15px;padding-right:15px}
-.dp-product__title{font-size:17px}}
+.dp-product__title{font-size:32px}}
 """
 
 
@@ -561,6 +647,30 @@ PREVIEW_JS = r"""
     });
     render();
   }
+
+  // галерея товара: миниатюры и стрелки
+  function showPhoto(gal, i) {
+    var imgs = gal.querySelectorAll('.dp-gal__img');
+    var ths = gal.querySelectorAll('.dp-gal__t');
+    if (!imgs.length) return;
+    i = (i + imgs.length) % imgs.length;
+    imgs.forEach(function (im, k) { im.classList.toggle('is-on', k === i); });
+    ths.forEach(function (t, k) { t.classList.toggle('is-on', k === i); });
+    gal.dataset.i = i;
+  }
+
+  document.addEventListener('click', function (e) {
+    var t = e.target.closest('.dp-gal__t');
+    if (t) { showPhoto(t.closest('.dp-gal'), parseInt(t.dataset.i, 10)); return; }
+    var nav = e.target.closest('[data-gal]');
+    if (nav) {
+      var g = nav.closest('.dp-gal');
+      showPhoto(g, (parseInt(g.dataset.i || 0, 10)) + parseInt(nav.dataset.gal, 10));
+      return;
+    }
+    var head = e.target.closest('.dp-fold__head');
+    if (head) { head.parentElement.classList.toggle('is-open'); }
+  });
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', mount);
