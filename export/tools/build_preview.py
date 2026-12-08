@@ -110,7 +110,6 @@ def card(p, big=False, place=None):
     for o in p["options"]:
         if o.get("title", "").lower().startswith("разм"):
             sizes = o.get("values", [])
-    sizes_txt = " · ".join(sizes[:8])
     href = f"product-{esc(p['slug'])}.html"
     hover_img = (f'<img class="dp-card__img2" src="{esc(hover)}" alt="" loading="lazy" '
                  f'decoding="async">') if hover else ""
@@ -132,7 +131,6 @@ def card(p, big=False, place=None):
 <a class="dp-card__body" href="{href}">
 <span class="dp-card__title">{esc(p['title'])}</span>
 <span class="dp-card__price">{money(p['price'])} {old}</span>
-<span class="dp-card__sizes">{esc(sizes_txt)}</span>
 </a>
 </div>"""
 
@@ -265,8 +263,6 @@ letter-spacing:.04em;text-transform:uppercase;color:var(--dp-grey);line-height:1
 .dp-card__price{display:block;margin-top:14px;font-family:var(--dp-text);font-size:12px;
 color:#000}
 .dp-price-old{color:#bbb;text-decoration:line-through;margin-left:8px}
-.dp-card__sizes{display:block;margin-top:6px;font-family:var(--dp-text);font-size:11px;
-color:#c4c4c4}
 .dp-card_big .dp-card__title,.dp-card_big .dp-card__price{font-size:13px}
 
 /* Кнопки */
